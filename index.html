@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ChainForge 实验对照</title>
+<style>
+body{margin:0;background:#f5f7fa;color:#17324b;font:16px "Microsoft YaHei",sans-serif}main{max-width:1150px;margin:auto;padding:35px}h1{font-size:28px}h2{font-size:21px;margin-top:32px}select,button{font:inherit;padding:9px;border:1px solid #bbcbd8;border-radius:6px;background:white;margin:6px}table{border-collapse:collapse;width:100%;background:white;margin:15px 0}th,td{text-align:left;padding:12px;border-bottom:1px solid #dce4eb;vertical-align:top}th{background:#e9f0f5}pre{white-space:pre-wrap;word-break:break-word;margin:0;max-width:380px;font:inherit}small,p{line-height:1.7}a{color:#087e8b}.metrics{display:flex;gap:24px;padding:18px;background:white;border-radius:8px}.good{color:#08774a}.bad{color:#b33b36}label{display:inline-block}meter{width:90px;margin-right:8px}details{margin:12px 0}#status{color:#a42c31}
+</style>
+<main>
+<a href="/">← 返回 ChainForge 画布</a>
+<h1>实验评分与提示词对照</h1><a href="/judge">打开本地智能评审员 →</a>
+<label>实验文件 <select id="file"></select></label>
+<button id="download">导出当前分析 JSON</button>
+<p id="status" role="status"></p>
+<h2>评分规则敏感性</h2>
+<p>对同一批回答并行评分。清理规则会忽略首尾空白、句末标点和英文字母大小写。包含规则直接检查子串，可能接受含否定或多余说明的回答。</p>
+<div id="summary"></div>
+<label>样本筛选 <select id="disagreement"><option value="different">仅看规则判定不同</option><option value="all">全部样本</option></select></label>
+<div id="examples"></div>
+<h2>按题号配对比较</h2>
+<label>A 配置 <select id="a"></select></label><label>B 配置 <select id="b"></select></label>
+<label>评分依据 <select id="rule"><option value="archived">归档评分</option><option value="strict">逐字符匹配</option><option value="normalized">清理后匹配</option><option value="contains">包含参考答案</option></select></label>
+<label>结果筛选 <select id="filter"><option value="changed">改善与退步</option><option value="all">全部配对</option><option value="improved">由错变对</option><option value="regressed">由对变错</option></select></label>
+<p>配对使用题号、参考答案与采样序号，并核对题目相同。归档数据缺少完整生成配置，比较结果用于描述已有记录。首都演示中的分组代表不同模型。</p>
+<div id="paired"></div><div id="pairs"></div>
+</main>
+<script>
+let data;
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const flag=x=>x===null||x===undefined?'缺失':x?'通过':'失败';
+function table(headers,rows){return '<table><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function options(id,values){$(id).innerHTML=values.map(v=>'<option>'+esc(v)+'</option>').join('')}
+function render(){
+ const keys=Object.keys(data.rules);
+ $('summary').innerHTML=table(['配置','样本数',...Object.values(data.rules)],Object.entries(data.groups).map(([name,g])=>[esc(name),g.n,...keys.map(k=>'<meter min="0" max="100" value="'+100*g[k]/g.n+'"></meter>'+g[k]+'/'+g.n+'（'+(100*g[k]/g.n).toFixed(1)+'%）')]));
+ const rows=data.records.filter(r=>$('disagreement').value==='all'||new Set(Object.values(r.scores)).size>1);
+ $('examples').innerHTML='<p>符合筛选的回答共 '+rows.length+' 条，显示前 100 条。</p>'+table(['题号','配置','参考答案','模型回答',...Object.values(data.rules)],rows.slice(0,100).map(r=>[esc(r.id),esc(r.group),esc(r.expected),'<pre>'+esc(r.answer)+'</pre>',...keys.map(k=>flag(r.scores[k]))]));
+ pair();
+}
+function pair(){
+ const score=r=>$('rule').value==='archived'?r.archived:r.scores[$('rule').value];
+ const key=r=>JSON.stringify([r.id,r.expected,r.sample]);
+ const a=data.records.filter(r=>r.group===$('a').value),b=data.records.filter(r=>r.group===$('b').value);
+ const index=new Map(),duplicate=new Set();
+ for(const r of b){const k=key(r);if(index.has(k))duplicate.add(k);index.set(k,r)}
+ const seen=new Set(),dupA=new Set();for(const r of a){const k=key(r);if(seen.has(k))dupA.add(k);seen.add(k)}
+ const pairs=[];let excluded=0;
+ for(const r of a){const k=key(r),s=index.get(k);if(!s||duplicate.has(k)||dupA.has(k)||r.question!==s.question||typeof score(r)!=='boolean'||typeof score(s)!=='boolean'){excluded++;continue}pairs.push({a:r,b:s,type:!score(r)&&score(s)?'improved':score(r)&&!score(s)?'regressed':'same'})}
+ const improved=pairs.filter(p=>p.type==='improved').length,regressed=pairs.filter(p=>p.type==='regressed').length;
+ $('paired').innerHTML='<div class="metrics"><span>有效配对 '+pairs.length+'</span><span class="good">由错变对 '+improved+'</span><span class="bad">由对变错 '+regressed+'</span><span>净变化 '+(improved-regressed)+'</span></div><p>A 侧未配对或冲突 '+excluded+' 条，B 侧总计 '+b.length+' 条。</p>';
+ const rows=pairs.filter(p=>$('filter').value==='all'||($('filter').value==='changed'?p.type!=='same':p.type===$('filter').value));
+ $('pairs').innerHTML=table(['题号 / 参考答案','A 回答','B 回答','结果'],rows.slice(0,100).map(p=>[esc(p.a.id)+' / '+esc(p.a.expected),'<pre>'+esc(p.a.answer)+'</pre>'+flag(score(p.a)),'<pre>'+esc(p.b.answer)+'</pre>'+flag(score(p.b)),p.type==='improved'?'由错变对':p.type==='regressed'?'由对变错':'判定相同']));
+}
+async function load(){
+ try{const response=await fetch('/analysis/data'+($('file').value?'?file='+encodeURIComponent($('file').value):''),{headers:{'X-ChainForge-Token':window.__CF_SESSION_TOKEN}});data=await response.json();if(!response.ok)throw Error(data.error);options('file',data.files);$('file').value=data.selected;const groups=Object.keys(data.groups);options('a',groups);options('b',groups);$('a').value=groups.includes('零样本')?'零样本':groups[0];$('b').value=groups.includes('角色提示')?'角色提示':groups[1]||groups[0];$('status').textContent='';render()}catch(e){$('status').textContent=e.message}
+}
+$('file').onchange=load;$('disagreement').onchange=render;
+for(const id of ['a','b','rule','filter'])$(id).onchange=pair;
+$('download').onclick=()=>{if(!data)return;const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='chainforge-analysis.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+load();
+</script></html>

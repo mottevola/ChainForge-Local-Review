@@ -1,0 +1,241 @@
+{
+  "flow": {
+    "nodes": [
+      {
+        "id": "case-table",
+        "type": "table",
+        "data": {
+          "title": "① 六条客服消息",
+          "columns": [
+            {
+              "header": "消息",
+              "key": "input"
+            },
+            {
+              "header": "参考答案",
+              "key": "expected"
+            },
+            {
+              "header": "题号",
+              "key": "id"
+            }
+          ],
+          "rows": [
+            {
+              "__uid": "0cb5a293-b09c-4e60-9bda-a28a2e938d4c",
+              "input": "这件衣服尺码不合适，我想退掉。",
+              "expected": "退货",
+              "id": "01"
+            },
+            {
+              "__uid": "230cc69e-0e5b-413d-b070-80b3d1960650",
+              "input": "钱付了三天还没发货，能查一下到哪了吗？",
+              "expected": "物流",
+              "id": "02"
+            },
+            {
+              "__uid": "62908823-cd14-46d1-9d6d-12c99f0279cc",
+              "input": "包裹显示签收了，但我没有收到。",
+              "expected": "物流",
+              "id": "03"
+            },
+            {
+              "__uid": "0615bda7-e95f-4a66-b522-708ea0e8204f",
+              "input": "昨天申请退货了，退款什么时候到账？",
+              "expected": "退款",
+              "id": "04"
+            },
+            {
+              "__uid": "f98d9474-5af0-4253-8077-113cf05ef01a",
+              "input": "东西我留着，只想问差价能不能退给我。",
+              "expected": "退款",
+              "id": "05"
+            },
+            {
+              "__uid": "32c340a3-fe8a-472e-b8a8-6d3f754577d7",
+              "input": "先别退款，我想把这个商品寄回去。",
+              "expected": "退货",
+              "id": "06"
+            }
+          ],
+          "sel_rows": null
+        },
+        "position": {
+          "x": 0,
+          "y": 60
+        },
+        "dragHandle": ".node-header"
+      },
+      {
+        "id": "case-instructions",
+        "type": "textfields",
+        "position": {
+          "x": 0,
+          "y": 500
+        },
+        "dragHandle": ".node-header",
+        "data": {
+          "title": "② 两版提示词",
+          "fields": {
+            "f1": "判断客服消息属于退货、退款还是物流，并告诉我分类理由。",
+            "f2": "将客服消息归入一个标签。退货表示寄回商品或取消购买；退款表示询问款项退回或退差价；物流表示发货、运输、签收问题。按当前主要诉求判断，历史提及不作为当前诉求。只输出退货、退款、物流之一，不要解释、标点或其他文字。"
+          },
+          "vars": []
+        }
+      },
+      {
+        "id": "case-prompt",
+        "type": "prompt",
+        "data": {
+          "title": "③ 三模型 × 两版指令",
+          "prompt": "{指令}\n\n客服消息：{消息}",
+          "n": 1,
+          "llms": [
+            {
+              "key": "303d03ce-b763-4e38-8cd6-374dde47468c",
+              "name": "Qwen2.5 1.5B（本地）",
+              "emoji": "💻",
+              "base_model": "__custom/Qwen2.5 1.5B（本地）",
+              "model": "__custom/Qwen2.5 1.5B（本地）",
+              "settings": {},
+              "formData": {
+                "shortname": "Qwen2.5 1.5B（本地）"
+              }
+            },
+            {
+              "key": "ac09c1b4-e665-4b3c-9410-baa173d97914",
+              "name": "Llama 3.2 3B（本地）",
+              "emoji": "💻",
+              "base_model": "__custom/Llama 3.2 3B（本地）",
+              "model": "__custom/Llama 3.2 3B（本地）",
+              "settings": {},
+              "formData": {
+                "shortname": "Llama 3.2 3B（本地）"
+              }
+            },
+            {
+              "key": "31a37f40-72c5-4dcd-80ba-844cae6e4baf",
+              "name": "DeepSeek-R1 1.5B（本地）",
+              "emoji": "💻",
+              "base_model": "__custom/DeepSeek-R1 1.5B（本地）",
+              "model": "__custom/DeepSeek-R1 1.5B（本地）",
+              "settings": {},
+              "formData": {
+                "shortname": "DeepSeek-R1 1.5B（本地）"
+              }
+            }
+          ],
+          "fields": []
+        },
+        "position": {
+          "x": 470,
+          "y": 100
+        },
+        "dragHandle": ".node-header"
+      },
+      {
+        "id": "case-eval",
+        "type": "evaluator",
+        "data": {
+          "title": "④ 严格输出评分",
+          "language": "javascript",
+          "code": "function evaluate(response) {\n const expected = response.meta[\"参考答案\"];\n const answer = response.text;\n return answer === expected;\n}",
+          "refresh": false
+        },
+        "position": {
+          "x": 950,
+          "y": 100
+        },
+        "dragHandle": ".node-header"
+      },
+      {
+        "id": "case-vis",
+        "type": "vis",
+        "data": {
+          "title": "⑤ 按模型和指令比较",
+          "input": "case-eval",
+          "selected_vars": [],
+          "refresh": false
+        },
+        "position": {
+          "x": 1400,
+          "y": 80
+        },
+        "dragHandle": ".node-header"
+      },
+      {
+        "id": "case-comment",
+        "type": "comment",
+        "data": {
+          "title": "运行说明",
+          "text": "共 6 条消息 × 2 版指令 × 3 个本地模型 = 36 条回答。先运行③，再运行④。A 版要求理由，B 版要求单标签，因此严格格式得分差异包含输出要求的变化。导出含回答的 .cforge 文件到项目根目录，可在 /analysis 比较三种评分规则。"
+        },
+        "position": {
+          "x": 470,
+          "y": 600
+        },
+        "dragHandle": ".node-header"
+      }
+    ],
+    "edges": [
+      {
+        "id": "case-table-case-prompt",
+        "source": "case-table",
+        "sourceHandle": "消息",
+        "target": "case-prompt",
+        "targetHandle": "消息",
+        "type": "default",
+        "markerEnd": {
+          "type": "arrow",
+          "width": 22,
+          "height": 22
+        }
+      },
+      {
+        "id": "case-instructions-case-prompt",
+        "source": "case-instructions",
+        "sourceHandle": "output",
+        "target": "case-prompt",
+        "targetHandle": "指令",
+        "type": "default",
+        "markerEnd": {
+          "type": "arrow",
+          "width": 22,
+          "height": 22
+        }
+      },
+      {
+        "id": "case-prompt-case-eval",
+        "source": "case-prompt",
+        "sourceHandle": "prompt",
+        "target": "case-eval",
+        "targetHandle": "responseBatch",
+        "type": "default",
+        "markerEnd": {
+          "type": "arrow",
+          "width": 22,
+          "height": 22
+        }
+      },
+      {
+        "id": "case-eval-case-vis",
+        "source": "case-eval",
+        "sourceHandle": "output",
+        "target": "case-vis",
+        "targetHandle": "input",
+        "type": "default",
+        "markerEnd": {
+          "type": "arrow",
+          "width": 22,
+          "height": 22
+        }
+      }
+    ],
+    "viewport": {
+      "x": 0,
+      "y": 0,
+      "zoom": 0.65
+    }
+  },
+  "cache": {}
+}

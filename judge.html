@@ -1,0 +1,306 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>智能审查</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7fa;color:#20364b;font:15px "Microsoft YaHei",sans-serif}main{max-width:1200px;margin:auto;padding:26px}h1{font-size:24px;margin:0 0 18px}h2{font-size:18px}button,select,textarea{font:inherit;border:1px solid #c6d3df;border-radius:6px;padding:9px;background:white}button{cursor:pointer}button.primary{background:#087f8c;color:white;border:0}button:disabled{opacity:.5}textarea{width:100%;min-height:100px}pre{white-space:pre-wrap;word-break:break-word;font:inherit;line-height:1.7}table{width:100%;border-collapse:collapse;background:white;margin:15px 0}th,td{text-align:left;padding:11px;border-bottom:1px solid #e0e6ec;vertical-align:top}th{background:#eaf0f5}.toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.stats{padding:15px;background:white;margin:16px 0;display:flex;gap:24px}#suggestion{padding:18px;background:white;border-radius:8px;margin-top:16px}#status{color:#647587;min-height:22px}td pre{max-width:420px;margin:0}.tag{font-weight:600;color:#087f8c}#rows button{padding:4px 9px}.hint{color:#647587;font-size:13px}
+details {margin-top:14px} summary{cursor:pointer;color:#28606a}
+#mapping{border:0;padding:12px 0}#mapping select{max-width:215px}#mapping label{display:grid;gap:4px}
+html:has(#detail[open]){overflow:hidden;scrollbar-gutter:stable}
+#detail{width:min(740px,94vw);max-width:none;max-height:calc(100dvh - 112px);padding:0;border:0;border-radius:16px;color:inherit;box-shadow:0 14px 58px #0e27384a}
+#detail[open]{display:flex;flex-direction:column}
+#detail::backdrop{background:rgb(13 34 51 / 46%)}
+#detail header,#detail footer{display:flex;align-items:center;gap:12px;flex:none;padding:16px 24px}
+#detail header{border-bottom:1px solid #e1e9ed;justify-content:space-between}
+#detail h2{margin:0;font-size:19px}
+#detailKey{font-size:14px;color:#536b7c;overflow-wrap:anywhere;margin:5px 0 0}
+#detail button{color:#295267;border-radius:8px;padding:7px 13px}
+#detail button:not(:disabled):hover{background:#eef7f7;border-color:#88b9bc}
+#detail button:disabled{cursor:default}
+#detail #dismiss{display:grid;place-items:center;width:34px;height:34px;padding:0;flex:none;border:0;color:#526779;background:#f1f5f8}
+#detail :focus-visible{outline:2px solid #087f8c;outline-offset:2px}
+#detailBody{padding:20px 24px;overflow:auto;overscroll-behavior:contain;min-height:0;overflow-wrap:anywhere}
+#detailBody pre{margin:0;line-height:1.6;overflow-wrap:anywhere}
+#detailBody h3{font-size:14px;font-weight:600;margin:0 0 7px;color:#435e71}
+#detailBody .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+#detailBody .pair section{min-width:0;border-radius:10px;background:#f4f7fa;padding:14px 16px}
+#detailBody .pair section:last-child{background:#eff8f7}
+#detailBody .pair pre{font-size:16px}
+#decisions{display:flex;align-items:center;gap:10px 22px;flex-wrap:wrap;margin-bottom:16px;font-size:14px}
+#decisions strong{margin-left:6px}
+#verdict{display:inline-block;background:#edf2f6;color:#466174;padding:4px 10px;border-radius:6px}
+#verdict[data-kind="正确"]{background:#dff4eb;color:#096449}
+#verdict[data-kind="错误"],#verdict[data-kind="审查失败"]{background:#ffebe8;color:#ab332a}
+#verdict[data-kind="易错"],#verdict[data-kind="待复核"]{background:#fff2d8;color:#895109}
+#detailScores{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+#detailScores div{font-size:13px;color:#526779}
+#detailScores strong{float:right;font-variant-numeric:tabular-nums;color:#223f53}
+#detailScores meter{display:block;width:100%;height:12px;margin-top:4px}
+#detailScores meter::-webkit-meter-bar{background:#e3ebf0;border:0}
+#detailScores meter::-webkit-meter-optimum-value{background:#178588}
+#detailBody details{border-top:1px solid #e1e9ed;padding-top:14px;margin-top:18px}
+#detailBody details h3{margin-top:14px}
+#detail footer{border-top:1px solid #e1e9ed;gap:8px;padding-block:12px}
+#position{margin-right:auto;color:#526779;font-size:14px}
+@media(max-width:560px){
+ #detail header,#detail footer,#detailBody{padding:12px 14px}
+ #detailBody .pair{grid-template-columns:1fr;gap:8px}
+ #detailScores{grid-template-columns:repeat(2,1fr)}
+ #detail button{padding:7px 10px}
+}
+</style>
+<main><h1>智能审查</h1>
+<div class="toolbar"><select id="file"></select><button class="primary" id="run">审查全部回答</button><button id="pause" hidden>暂停</button><button id="export">导出结果</button></div>
+<details id="settings"><summary>审查字段</summary>
+<fieldset id="mapping" class="toolbar"></fieldset>
+<label><input id="individual" type="checkbox"> 对单选短回答也使用逐条审查</label>
+<div id="preview" class="hint"></div></details>
+<p id="status" role="status"></p>
+<div class="stats" id="counts">等待审查</div>
+<div class="toolbar"><label>筛选 <select id="filter"><option>全部</option><option>正确</option><option>错误</option><option>易错</option><option>待复核</option><option>待审查</option><option>审查失败</option></select></label><label id="metricBox" hidden>原判定依据 <select id="metric"></select></label></div>
+<table><thead><tr><th>模型 / 题号</th><th>回答</th><th>原判定</th><th>智能判定</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<dialog id="detail" aria-labelledby="detailTitle" aria-describedby="detailKey">
+ <header>
+  <div><h2 id="detailTitle">回答详情</h2><p id="detailKey"></p></div>
+  <button id="dismiss" aria-label="关闭详情" title="关闭详情（Esc）" autofocus><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4L16 16M16 4L4 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+ </header>
+ <div id="detailBody" tabindex="0">
+  <div id="decisions"><span>原判定<strong id="prior"></strong></span><span>智能判定<strong id="verdict"></strong></span></div>
+  <h3>问题</h3><pre id="detailQuestion"></pre>
+  <div class="pair">
+   <section><h3>参考答案</h3><pre id="detailExpected"></pre></section>
+   <section><h3>模型回答</h3><pre id="detailAnswer"></pre></section>
+  </div>
+  <div id="detailResult" aria-live="polite"></div>
+  <details id="detailMore"><summary>原始提示词与审查依据</summary><div id="detailEvidence"></div></details>
+ </div>
+ <footer>
+  <span id="position" aria-live="polite"></span>
+  <button id="prevDetail" title="上一条（←）">上一条</button>
+  <button id="nextDetail" title="下一条（→）">下一条</button>
+ </footer>
+</dialog>
+<section id="suggestion"><h2>提示词改良</h2><select id="prompt"></select><button id="improve">根据错误与易错案例生成建议</button><p class="hint" id="evidence"></p><textarea id="next" placeholder="完成审查后生成建议"></textarea><button id="copy">复制建议</button><pre id="reason"></pre></section>
+</main>
+<script>
+let data={records:[]},reviews={},failures={},live=false;
+const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const headers=()=>({'Content-Type':'application/json','X-ChainForge-Token':window.__CF_SESSION_TOKEN});
+const human=x=>x===true?'正确':x===false?'错误':'未提供';
+async function post(url,body){
+ const r=await fetch(url,{method:'POST',headers:headers(),body:JSON.stringify(body)});
+ if(r.status===403)throw Error('会话已过期，请导出当前画布后刷新页面');
+ if(r.status===404)throw Error('缺少服务接口，请重启本地服务');
+ const d=await r.json();if(!r.ok)throw Error(d.error);return d;
+}
+let sourceRecords=[];
+function scoreFields(value){
+ return value&&typeof value==='object'&&!Array.isArray(value)
+  ?Object.keys(value).filter(k=>typeof value[k]==='boolean'):[];
+}
+function initMetric(records){
+ const keys=[...new Set(records.flatMap(r=>scoreFields(r.archived)))];
+ const matches=keys.filter(k=>/正确|答对|^(?:is[ _-]?)?correct(?:ness)?$|^accuracy$/i.test(k)&&!/不正确|非正确|错误/.test(k));
+ $('metricBox').hidden=!keys.length;
+ $('metric').innerHTML='<option value="">不使用多项评分</option>'+keys.map(k=>'<option>'+esc(k)+'</option>').join('');
+ $('metric').value=matches.length===1?matches[0]:'';
+}
+function withMetric(r){
+ const raw=r.archived;
+ if(typeof raw==='boolean'||raw==null)return r;
+ const key=$('metric').value;
+ const selected=key&&scoreFields(raw).includes(key)?raw[key]:null;
+ return {...r,original_scores:raw,original_metric:key||null,archived:selected};
+}
+$('metric').onchange=()=>{
+ if(Object.keys(reviews).length){
+  for(const [i,item] of Object.entries(reviews)){
+   const v=item.review;
+   const old=withMetric(sourceRecords[i]).archived;
+   v.original_verdict=old;
+   v.corrected=typeof old==='boolean'&&v.semantic_verdict!=='uncertain'&&old!==(v.semantic_verdict==='correct');
+   if(v.semantic_verdict==='correct')v.category=v.corrected?'易错':'正确';
+  }
+ }
+ data.records=data.records.map((r,i)=>withMetric({...r,archived:sourceRecords[i].archived}));
+ $('filter').value='全部';$('detail').close();$('prompt').onchange();render();
+};
+const roles={question:'问题',expected:'参考答案',instruction:'提示词',context:'上下文',options:'候选项',rubric:'评分标准'};
+async function setSource(records,normalize){
+ sourceRecords=records;
+ initMetric(records);
+ const fields=new Map();
+ for(const r of records){
+  for(const [scope,title] of [['variables','变量'],['metadata','元数据']]){
+   for(const k of Object.keys(r[scope]||{})){
+    if(!/^(LLM_|stat_|__|api.?key$|password$|token$)/i.test(k))fields.set(scope+'.'+k,title+' · '+k);
+   }
+  }
+ }
+ const opts=Array.from(fields,([path,text])=>'<option value="'+esc(path)+'">'+esc(text)+'</option>').join('');
+ $('mapping').innerHTML=Object.entries(roles).map(([role,title])=>
+  '<label>'+title+'<select data-role="'+role+'"><option value="">自动识别</option>'+
+  (['expected','context','options','rubric'].includes(role)?'<option value="-">无</option>':'')+opts+'</select></label>').join('')+
+  '<button id="applyFields">应用字段</button>';
+ $('applyFields').onclick=()=>applyFields();
+ if(normalize)await applyFields();
+ else setup(records);
+}
+async function applyFields(){
+ const mapping=Object.fromEntries(Array.from($('mapping').querySelectorAll('select')).filter(e=>e.value).map(e=>[e.dataset.role,e.value]));
+ $('metric').disabled=$('mapping').disabled=$('run').disabled=$('improve').disabled=$('file').disabled=true;
+ try{
+  const d=await post('/judge/prepare',{records:sourceRecords,mapping});
+  setup(d.records);
+ }catch(e){$('status').textContent=e.message}
+ finally{$('metric').disabled=$('mapping').disabled=$('run').disabled=$('improve').disabled=false;$('file').disabled=live}
+}
+function setup(records){
+ resumeAt=0;$('run').textContent='审查全部回答';
+ records=records.map(withMetric);
+ $('preview').textContent='已识别参考答案 '+records.filter(r=>r.expected).length+' / '+records.length+' 条。缺少参考时按任务要求审查。';
+ $('applyFields').textContent='应用字段';
+ $('filter').value='全部';$('detail').close();$('status').textContent='';$('evidence').textContent='';
+ data.records=records;reviews={};failures={};const prompts=[...new Set(records.map(r=>r.instruction||''))];$('prompt').innerHTML=prompts.map((p,i)=>'<option value="'+i+'">'+esc('提示词 '+(i+1)+' · '+p.slice(0,55))+'</option>').join('');$('next').value='';$('reason').textContent='';render()}
+function updateCounts(){
+ const counts={'正确':0,'错误':0,'易错':0,'待复核':0};
+ for(const v of Object.values(reviews))counts[v.review.category]++;
+ $('counts').textContent='共 '+data.records.length+' 条 · 已审 '+Object.keys(reviews).length+' 条 · 正确 '+counts['正确']+' · 错误 '+counts['错误']+' · 易错 '+counts['易错']+(counts['待复核']?' · 待复核 '+counts['待复核']:'');
+}
+function priorLabel(r){
+ return typeof r.archived==='boolean'?human(r.archived):scoreFields(r.original_scores).length?(r.original_metric?'无此指标':'请选择指标'):r.original_scores!=null?'非对错评分':'未提供';
+}
+const categoryOf=i=>reviews[i]?.review.category||(failures[i]?'审查失败':'待审查');
+function rowHTML(r,i){
+ const category=categoryOf(i);
+ if($('filter').value!=='全部'&&$('filter').value!==category)return '';
+ const label=category==='易错'?'易错 · 改判正确':category;
+ const prior=priorLabel(r);
+ return '<tr id="record-'+i+'"><td>'+esc(r.group)+'<br>'+esc(r.id)+'</td><td><pre>'+esc(r.answer.length>180?r.answer.slice(0,180)+'…':r.answer)+'</pre></td><td>'+prior+'</td><td class="tag">'+esc(label)+'</td><td><button aria-haspopup="dialog" data-index="'+i+'">详情</button></td></tr>';
+}
+function render(){
+ updateCounts();
+ $('rows').innerHTML=data.records.map(rowHTML).join('');
+}
+$('rows').onclick=e=>{
+ const button=e.target.closest('button[data-index]');
+ if(button)detail(Number(button.dataset.index));
+};
+const dialog=$('detail');
+const scoreNames={correctness:'正确性',completion:'完成度',instruction_following:'指令遵循',clarity:'清晰简洁'};
+let detailRows=[],detailPosition=0;
+function showDecision(i){
+ const v=reviews[i]?.review,category=categoryOf(i);
+ $('verdict').dataset.kind=category;
+ $('verdict').textContent=category==='易错'?'易错 · 改判正确':category+(v?.corrected?' · 已纠正原判定':'');
+ const reason=v?[v.answer_reason,v.verification_reason,v.uncertainty].filter(Boolean).join('\n'):failures[i];
+ const scores=Object.keys(scoreNames).filter(key=>v?.answer_scores?.[key]!=null).map(key=>[key,v.answer_scores[key]]).map(([key,n])=>
+  '<div>'+esc(scoreNames[key]||key)+'<strong>'+esc(n)+'/4</strong><meter aria-label="'+esc(scoreNames[key]||key)+'" min="0" max="4" value="'+esc(n)+'"></meter></div>').join('');
+ $('detailResult').innerHTML=(reason?'<h3>'+(v?'判定理由':'失败原因')+'</h3><pre>'+esc(reason)+'</pre>':'')+
+  (scores?'<div id="detailScores">'+scores+'</div>':'');
+}
+function showDetail(position){
+ if(position<0||position>=detailRows.length)return;
+ detailPosition=position;
+ const i=detailRows[position],r=data.records[i];
+ $('detailKey').textContent=[r.group,r.id?'题号 '+r.id:''].filter(Boolean).join(' · ');
+ $('prior').textContent=priorLabel(r);
+ $('detailQuestion').textContent=r.question||'未提供';
+ $('detailExpected').textContent=r.expected||'未提供';
+ $('detailAnswer').textContent=r.answer||'（空回答）';
+ showDecision(i);
+ const fields=[['原始提示词',r.instruction],['评分标准',r.rubric],['上下文',r.context],['候选项',r.options],['原判定依据',r.original_metric]];
+ const evidence=fields.filter(([,text])=>text&&text!=='[]').map(([title,text])=>'<h3>'+title+'</h3><pre>'+esc(text)+'</pre>').join('');
+ $('detailMore').hidden=!evidence;
+ $('detailMore').open=false;
+ $('detailEvidence').innerHTML=evidence;
+ $('position').textContent=(position+1)+' / '+detailRows.length;
+ $('prevDetail').disabled=position===0;
+ $('nextDetail').disabled=position===detailRows.length-1;
+ $('detailBody').scrollTop=0;
+}
+function detail(i){
+ // Keep the visible order stable while new reviews arrive in the background.
+ detailRows=Array.from($('rows').querySelectorAll('button[data-index]'),b=>Number(b.dataset.index));
+ showDetail(detailRows.indexOf(i));
+ dialog.showModal();
+}
+$('prevDetail').onclick=()=>showDetail(detailPosition-1);
+$('nextDetail').onclick=()=>showDetail(detailPosition+1);
+$('dismiss').onclick=()=>dialog.close();
+dialog.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  e.preventDefault();
+  showDetail(detailPosition+(e.key==='ArrowLeft'?-1:1));
+ }
+});
+dialog.addEventListener('click',e=>{
+ if(e.target!==dialog)return;
+ const rect=dialog.getBoundingClientRect();
+ if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)dialog.close();
+});
+let resumeAt=0,stopRequested=false,spent=0,reused=0;
+$('pause').onclick=()=>{
+ stopRequested=true;
+ $('pause').disabled=true;
+ $('pause').textContent='本批结束后暂停';
+};
+$('individual').onchange=()=>{
+ resumeAt=0;
+ $('run').textContent='审查全部回答';
+};
+function updateRow(i,result){
+ if(result?.review){reviews[i]=result;if(result.cached)reused++;delete failures[i]}
+ else{delete reviews[i];failures[i]=result?.error||'缺少审查结果'}
+ if(dialog.open&&detailRows[detailPosition]===i)showDecision(i);
+ const row=$('record-'+i),html=rowHTML(data.records[i],i);
+ if(row)row.outerHTML=html;
+ else if(html)$('rows').insertAdjacentHTML('beforeend',html);
+}
+async function run(){
+ const total=data.records.length;
+ if(!total)return;
+ $('individual').disabled=$('metric').disabled=$('mapping').disabled=$('run').disabled=$('improve').disabled=$('file').disabled=true;
+ $('applyFields').textContent='应用并重置本次审查';
+ $('pause').hidden=false;$('pause').disabled=false;$('pause').textContent='暂停';
+ stopRequested=false;
+ if(!resumeAt){
+  spent=0;reused=0;$('prompt').onchange();
+  if(Object.keys(reviews).length||Object.keys(failures).length){reviews={};failures={};render()}
+ }
+ const start=performance.now();
+ try{
+  while(resumeAt<total&&!stopRequested){
+   const i=resumeAt,short=data.records[i].answer.length<=32;
+   const limit=$('individual').checked||!short?4:24;
+   let end=i+1;
+   while(end<total&&end-i<limit&&(data.records[end].answer.length<=32)===short)end++;
+   $('status').textContent='正在审查 '+(i+1)+(end===i+1?'':'–'+end)+' / '+total+' · 已复用 '+reused+' 条';
+   const {results}=await post('/judge/batch',{records:data.records.slice(i,end),individual:$('individual').checked});
+   if(!Array.isArray(results)||results.length!==end-i)throw Error('批次结果数量不一致，请重试');
+   results.forEach((result,n)=>updateRow(i+n,result));
+   resumeAt=end;updateCounts();
+  }
+  const seconds=((spent+performance.now()-start)/1000).toFixed(1);
+  if(resumeAt===total){
+   resumeAt=0;
+   render();
+   $('status').textContent='审查完成 · 失败 '+Object.keys(failures).length+' 条 · 用时 '+seconds+' 秒 · 复用 '+reused+' 条'+(Object.keys(failures).length?'，可重新执行重试':'');
+  }else $('status').textContent='已暂停 · '+resumeAt+' / '+total+' · 用时 '+seconds+' 秒';
+ }catch(e){$('status').textContent=e.message}
+ finally{
+  spent+=performance.now()-start;
+  $('run').textContent=resumeAt?'继续审查':'审查全部回答';
+  $('pause').hidden=true;
+  $('individual').disabled=$('metric').disabled=$('mapping').disabled=$('run').disabled=$('improve').disabled=false;
+  $('file').disabled=live;
+ }
+}
+$('run').onclick=run;$('filter').onchange=render;
+$('prompt').onchange=()=>{$('next').value='';$('reason').textContent='';$('evidence').textContent=''};
+$('improve').onclick=async()=>{if(Object.keys(reviews).length!==data.records.length){$('status').textContent='请先完成全部回答审查';return}const prompts=[...new Set(data.records.map(r=>r.instruction||''))],instruction=prompts[Number($('prompt').value)];const cases=Object.entries(reviews).filter(([i,v])=>data.records[i].instruction===instruction&&['错误','易错'].includes(v.review.category)).map(([i,v])=>({question:data.records[i].question,expected:data.records[i].expected,rubric:data.records[i].rubric,answer:data.records[i].answer,verdict:v.review.semantic_verdict,reason:v.review.answer_reason}));if(!cases.length){$('evidence').textContent='当前提示词未发现错误或易错案例，暂无明确改良依据';return}$('metric').disabled=$('mapping').disabled=$('run').disabled=$('file').disabled=$('prompt').disabled=$('improve').disabled=true;$('status').textContent='正在汇总错误模式并改良提示词';try{const d=await post('/judge/improve',{instruction,cases});$('next').value=d.result.review.next_prompt;$('reason').textContent=d.result.review.change_reason;$('evidence').textContent='依据 '+d.used+' / '+d.available+' 条错误与易错案例。建议需在新样本验证。';$('status').textContent='建议已生成'}catch(e){$('status').textContent=e.message}finally{$('metric').disabled=$('mapping').disabled=$('run').disabled=$('prompt').disabled=$('improve').disabled=false;$('file').disabled=live}};
+$('copy').onclick=()=>navigator.clipboard.writeText($('next').value);
+$('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({records:data.records,reviews,failures,suggestion:$('next').value},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='智能审查.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+async function load(){try{const r=await fetch('/judge/data?file='+encodeURIComponent($('file').value||'客服分类-原始36条回答.cforge'),{headers:headers()});const d=await r.json();if(!r.ok)throw Error(d.error);$('file').innerHTML=d.files.map(f=>'<option>'+esc(f)+'</option>').join('');$('file').value=d.selected;await setSource(d.records,false)}catch(e){$('status').textContent=e.message}}
+$('file').onchange=load;
+window.addEventListener('message',event=>{if(event.origin!==location.origin||event.data?.type!=='chainforge-live-review')return;live=true;$('file').innerHTML='<option>当前流程全部回答</option>';$('file').disabled=true;setSource(event.data.records,true)});
+if(!new URLSearchParams(location.search).has('embedded'))load();
+</script></html>
